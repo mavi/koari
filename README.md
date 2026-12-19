@@ -9,6 +9,7 @@ A lily bouquet drawn live in the browser with ASCII characters. No video or imag
 Open `index.html` in a browser, or host the folder on any static server such as GitHub Pages. There are no dependencies and no build step.
 
 - **Drag** to rotate the bouquet
+- **Scroll or pinch** to zoom, double-click to reset
 - **Space** to pause
 - **R** to restart
 

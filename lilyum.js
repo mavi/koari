@@ -1,6 +1,7 @@
 "use strict";
 // Işıyan Lilyum: ASCII harflerle canlı çizilen animasyon.
-// Sürükle: buketi döndür. Boşluk: duraklat, R: baştan başlat.
+// Sürükle: buketi döndür. Tekerlek / iki parmak: yakınlaştır. Çift tıklama: yakınlaştırmayı sıfırla.
+// Boşluk: duraklat, R: baştan başlat.
 
 const WIDTH = 1080, HEIGHT = 1920, FPS = 30;
 // Harf boyutu (1080 genişlikte piksel). 8 orijinal yoğunluk; yavaş cihaz bir sonrakine geçer.
@@ -586,6 +587,7 @@ const canvas = document.getElementById("canvas"), hud = document.getElementById(
 const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
 
 const VERTEX = "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }";
+// view.xy: görünen bölgenin sol üst köşesi (piksel), view.z: yakınlaştırma. Shader metni yalnızca ASCII olmalı.
 const FRAGMENT = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -593,15 +595,15 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D cells, glow, atlas;
-uniform vec2 grid, cell, glowSize;
+uniform vec2 grid, cell, glowSize, texel;
+uniform vec3 view;
 uniform float chars;
 void main() {
-  vec2 px = vec2(gl_FragCoord.x, grid.y * cell.y - gl_FragCoord.y);
-  vec2 at = floor(px / cell);
+  vec2 px = vec2(gl_FragCoord.x, grid.y * cell.y - gl_FragCoord.y) / view.z + view.xy;
+  vec2 g = px / cell, at = floor(g), inside = clamp(g - at, texel, 1.0 - texel);
   vec4 c = texture2D(cells, (at + 0.5) / grid);
   float ch = floor(c.a * 255.0 + 0.5);
-  vec2 inside = px - at * cell;
-  float ink = texture2D(atlas, vec2((ch * cell.x + inside.x) / (chars * cell.x), inside.y / cell.y)).r;
+  float ink = texture2D(atlas, vec2((ch + inside.x) / chars, inside.y)).r;
   float fill = ch < 0.5 ? 0.0 : 0.45 + 0.55 * ink;
   gl_FragColor = vec4(max(texture2D(glow, px / glowSize).rgb, c.rgb * fill), 1.0);
 }`;
@@ -622,7 +624,7 @@ function initGL() {
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
   ["cells", "glow", "atlas"].forEach((name, i) => {
     gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    const filter = name === "glow" ? gl.LINEAR : gl.NEAREST;
+    const filter = name === "cells" ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.uniform1i(gl.getUniformLocation(program, name), i);
@@ -643,19 +645,28 @@ class Painter {
     this.glow = new Uint8Array(4 * this.hw * this.hh);
     [this.half, this.ha, this.hb, this.wide] = Array.from({ length: 4 }, () => new Float32Array(3 * this.hw * this.hh));
 
-    ctx.canvas.width = CHARS.length * cw; ctx.canvas.height = ch;
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ctx.canvas.width, ch);
-    ctx.font = font; ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
-    CHARS.forEach((c, i) => {
-      ctx.save(); ctx.beginPath(); ctx.rect(i * cw, 0, cw, ch); ctx.clip(); ctx.fillText(c, i * cw, ch / 2); ctx.restore();
-    });
+    this.ctx = ctx; this.size = size; this.cw = cw; this.ch = ch;
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
     gl.uniform2f(gl.getUniformLocation(program, "grid"), cols, rows);
     gl.uniform2f(gl.getUniformLocation(program, "cell"), cw, ch);
     gl.uniform2f(gl.getUniformLocation(program, "glowSize"), 2 * this.hw * cw, 2 * this.hh * ch);
     gl.uniform1f(gl.getUniformLocation(program, "chars"), CHARS.length);
+    this.viewAt = gl.getUniformLocation(program, "view"); this.texelAt = gl.getUniformLocation(program, "texel");
+    this.makeAtlas(view.zoom);
+  }
+  // Harf atlası yakınlaştırma oranında çizilir; böylece büyütünce harfler net kalır.
+  makeAtlas(zoom) {
+    const { ctx, cw, ch } = this, aw = max(1, round(cw * zoom)), ah = max(1, round(ch * zoom));
+    ctx.canvas.width = CHARS.length * aw; ctx.canvas.height = ah;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ctx.canvas.width, ah);
+    ctx.font = `bold ${this.size * zoom}px ${FONT}`; ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+    CHARS.forEach((c, i) => {
+      ctx.save(); ctx.beginPath(); ctx.rect(i * aw, 0, aw, ah); ctx.clip(); ctx.fillText(c, i * aw, ah / 2); ctx.restore();
+    });
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
+    gl.uniform2f(this.texelAt, 0.5 / aw, 0.5 / ah);         // komşu harfe taşmamak için yarım piksel pay
+    this.atlasZoom = zoom;
   }
   draw(t) {
     const { scene, cells, cols, rows, hw, hh } = this, { bloom, glow } = scene.render(t), { color, kind } = scene;
@@ -668,6 +679,8 @@ class Painter {
       cells[q] = r; cells[q + 1] = g; cells[q + 2] = b; cells[q + 3] = char;
     }
     this.makeGlow(scene.emit);
+    if (this.atlasZoom !== view.zoom) this.makeAtlas(view.zoom);
+    gl.uniform3f(this.viewAt, view.x, view.y, view.zoom);
     gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, cells);
     gl.activeTexture(gl.TEXTURE1);
@@ -697,10 +710,25 @@ class Painter {
 let painter, built, level = 0, seconds = 0, paused = false, last = 0, resizeTimer;
 let yaw = 0, pitch = 0, spin = 0, lastYaw = 0, dragging = false, grabX = 0, grabY = 0;   // sürüklemeyle verilen dönüş (radyan)
 const MAX_PITCH = 0.35, MAX_SPIN = 6;                     // eğim sınırı (radyan), en fazla dönüş hızı (radyan/sn)
+const view = { x: 0, y: 0, zoom: 1 }, MAX_ZOOM = 6;       // x, y: görünen bölgenin sol üst köşesi (tuval pikseli)
+const fingers = new Map();                                // ekrandaki parmaklar: kimlik -> tuval pikseli
+let dirty = false;                                        // duraklatılmışken görünüm değiştiyse yeniden çiz
+// (cx, cy) tuval pikseli parmağın altında kalacak şekilde büyütür; dx, dy iki parmakla kaydırmadır.
+function zoomAt(cx, cy, factor, dx = 0, dy = 0) {
+  const z = clamp(view.zoom * factor, 1, MAX_ZOOM);
+  view.x = clamp(view.x + (cx - dx) / view.zoom - cx / z, 0, canvas.width * (1 - 1 / z));
+  view.y = clamp(view.y + (cy - dy) / view.zoom - cy / z, 0, canvas.height * (1 - 1 / z));
+  view.zoom = z; dirty = true;
+}
+function resetView() { view.x = view.y = 0; view.zoom = 1; dirty = true; }
+function canvasPoint(e) {
+  const r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
+  return [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
+}
 function layout(force) {
   const dpr = window.devicePixelRatio || 1, w = round(innerWidth * dpr), h = round(innerHeight * dpr);   // gerçek piksel: net harf
   const unit = max(160, min(w, h * WIDTH / HEIGHT)), key = [w, h, level].join("/");
-  if (force === true || key !== built) { painter = new Painter(unit, QUALITY[level], w, h); built = key; }
+  if (force === true || key !== built) { resetView(); painter = new Painter(unit, QUALITY[level], w, h); built = key; }
   canvas.style.width = `${canvas.width / dpr}px`; canvas.style.height = `${canvas.height / dpr}px`;
   hud.style.fontSize = `${max(9, 25 * unit / dpr / WIDTH)}px`;
   hud.style.left = hud.style.bottom = `${56 * unit / dpr / WIDTH}px`;
@@ -715,7 +743,7 @@ function tune() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const fps = dragging || abs(spin) > 0.01 ? 60 : FPS;     // dönerken daha akıcı
+  const fps = fingers.size || abs(spin) > 0.01 ? 60 : FPS; // dokunurken ve dönerken daha akıcı
   if (now - last < 1000 / fps - 4) return;
   const dt = min((now - last) / 1000, 0.1);
   last = now;
@@ -723,7 +751,8 @@ function frame(now) {
   else { yaw += spin * dt; spin *= exp(-3 * dt); }         // bırakınca hızı sönerek dönmeye devam eder
   lastYaw = yaw;
   const still = !dragging && abs(spin) < 0.01;
-  if (paused && still) return;
+  if (paused && still && !dirty) return;
+  dirty = false;
   if (!paused) seconds += dt;
   painter.draw(seconds);
 }
@@ -732,22 +761,40 @@ function start() {
   addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 200); });
   addEventListener("keydown", e => {
     if (e.code === "Space") { e.preventDefault(); paused = !paused; }
-    if (e.code === "KeyR") { seconds = yaw = pitch = spin = 0; paused = false; }
+    if (e.code === "KeyR") { seconds = yaw = pitch = spin = 0; paused = false; resetView(); }
   });
   canvas.addEventListener("pointerdown", e => {
-    if (!e.isPrimary || e.button !== 0) return;
-    dragging = true; grabX = e.clientX; grabY = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    fingers.set(e.pointerId, canvasPoint(e));
+    dragging = fingers.size === 1; grabX = e.clientX; grabY = e.clientY;   // tek parmak döndürür, iki parmak yakınlaştırır
+    try { canvas.setPointerCapture(e.pointerId); } catch {}   // yakalanamazsa da sürükleme çalışır
   });
   canvas.addEventListener("pointermove", e => {
-    if (!dragging || !e.isPrimary) return;
-    const k = 1.4 / min(innerWidth, innerHeight * WIDTH / HEIGHT);   // sahne genişliği kadar sürükleme = 80 derece
-    yaw += (e.clientX - grabX) * k;
-    pitch = clamp(pitch + (e.clientY - grabY) * k, -MAX_PITCH, MAX_PITCH);
-    grabX = e.clientX; grabY = e.clientY;
+    if (!fingers.has(e.pointerId)) return;
+    const before = [...fingers.values()];
+    fingers.set(e.pointerId, canvasPoint(e));
+    if (fingers.size === 2) {
+      const now = [...fingers.values()];
+      const mid = p => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], gap = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+      const m0 = mid(before), m1 = mid(now);
+      zoomAt(m1[0], m1[1], gap(now) / max(gap(before), 1), m1[0] - m0[0], m1[1] - m0[1]);
+    } else if (dragging) {
+      const k = 1.4 / min(innerWidth, innerHeight * WIDTH / HEIGHT);   // sahne genişliği kadar sürükleme = 80 derece
+      yaw += (e.clientX - grabX) * k;
+      pitch = clamp(pitch + (e.clientY - grabY) * k, -MAX_PITCH, MAX_PITCH);
+      grabX = e.clientX; grabY = e.clientY;
+    }
   });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, e => { if (e.isPrimary) dragging = false; });
-  addEventListener("blur", () => { dragging = false; });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(type, e => { fingers.delete(e.pointerId); dragging = false; });
+  }
+  addEventListener("blur", () => { fingers.clear(); dragging = false; });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    const [x, y] = canvasPoint(e), delta = e.deltaY * (e.deltaMode ? 33 : 1);   // satır birimi -> piksel
+    zoomAt(x, y, exp(-delta * (e.ctrlKey ? 0.01 : 0.0015)));                   // ctrlKey: dokunmatik yüzeyde iki parmak
+  }, { passive: false });
+  canvas.addEventListener("dblclick", resetView);
   canvas.addEventListener("webglcontextlost", e => e.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => { initGL(); layout(true); });
   requestAnimationFrame(frame);
