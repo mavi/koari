@@ -33,7 +33,7 @@ const LEAVES = [
   [[[0.56, 1.50], [0.43, 1.43], [0.30, 1.37], [0.17, 1.24]], 0.030, 40, 0.03],
   [[[0.60, 1.64], [0.68, 1.50], [0.78, 1.42], [0.90, 1.36]], 0.024, -30, 0.04],
 ];
-const FIBERS = 120, FIBER_ROOT = [0.60, 1.84];
+const FIBERS = 120, FIBER_ROOT = [0.60, 1.84], BUD_BASE = [0.69, 1.31, 0.03];
 const FIBER_TARGETS = [[0.53, 0.64], [0.33, 1.17], [0.69, 1.31], [0.93, 0.63], [0.96, 1.04], [0.12, 1.30],
   [0.10, 0.92], [0.88, 0.90], [0.42, 0.82], [0.82, 1.38], [0.58, 0.75], [0.45, 1.05], [0.25, 1.42], [0.75, 1.02]];
 const FIBER_COLORS = [[214, 240, 180], [255, 238, 204], [255, 214, 168], [255, 192, 212]];
@@ -294,7 +294,7 @@ function makeBud(rng, detail, cellArea) {
   }
   const area = sheetArea(pos, n, m);
   for (let i = 0; i < paint.length; i++) paint[i] *= area[floor(i / 3)] / cellArea;
-  return { base: world(0.69, 1.31, 0.03), offset, nodAxis: [cos(offset), 0, sin(offset)], pos, paint, s: S, area };
+  return { base: world(...BUD_BASE), offset, nodAxis: [cos(offset), 0, sin(offset)], pos, paint, s: S, area };
 }
 
 function makeGreenery(rng, detail, cellArea) {
@@ -304,11 +304,14 @@ function makeGreenery(rng, detail, cellArea) {
     const k = area / cellArea; paint.push(color[0] * k, color[1] * k, color[2] * k);
     U.push(u); start.push(t0); length.push(len);
   };
-  for (const [points, radius] of STEMS) {
+  // Sapın üst ucu çiçeğin tabanına (üç boyutta) bağlanır; yoksa buket döndürülünce sap çiçekten ayrık görünür.
+  const tops = [LILIES[0].at, LILIES[1].at, BUD_BASE];
+  STEMS.forEach(([points, radius], k) => {
     const around = max(10, round(22 * detail)), n = round(220 * detail);
-    const t = tube(bezier(points.map(([x, y]) => world(x, y, -0.04)), n), () => radius, around), color = mul(STEM_COLOR, 0.45);
+    const path = bezier(points.map(([x, y], i) => i ? world(x, y, -0.04) : world(...tops[k])), n);
+    const t = tube(path, () => radius, around), color = mul(STEM_COLOR, 0.45);
     t.area.forEach((a, i) => put(t.pos.slice(3 * i, 3 * i + 3), color, a, 1 - floor(i / around) / (n - 1), 0, 1.4));
-  }
+  });
   for (const [points, width, twist, depth] of LEAVES) {
     const n = round(140 * detail), m = max(8, round(16 * detail)), path = bezier(points.map(([x, y]) => world(x, y, depth)), n);
     const grid = new Float32Array(3 * n * m);
