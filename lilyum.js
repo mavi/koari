@@ -1,7 +1,7 @@
 "use strict";
 // Işıyan Lilyum: ASCII harflerle canlı çizilen animasyon.
 // Orijinal Python kodu: Halil Çolak, https://halilcolak.vercel.app/kaynak-kodlar/isiyan-lilyum
-// Boşluk: duraklat, R: baştan başlat.
+// Sürükle: buketi döndür. Boşluk: duraklat, R: baştan başlat.
 
 const WIDTH = 1080, HEIGHT = 1920, FPS = 30;
 // Harf boyutu (1080 genişlikte piksel). 8 orijinal yoğunluk; yavaş cihaz bir sonrakine geçer.
@@ -464,8 +464,12 @@ class Scene {
   }
   render(t) {
     const phase = TAU * (t - INTRO) / LOOP, { pivot, color, kind, emit } = this;
-    const turn = transpose(matmul(rotation([0, 0, 1], rad(ROLL) * sin(phase + 0.9)), rotation([0, 1, 0], rad(SWAY) * sin(phase))));
-    const place = at => add(apply(sub(at, pivot), turn), pivot);
+    // Rüzgâr salınımı sap dibinden, sürükleme dönüşü (yaw, pitch) ekranın orta ekseninden uygulanır.
+    const sway = transpose(matmul(rotation([0, 0, 1], rad(ROLL) * sin(phase + 0.9)), rotation([0, 1, 0], rad(SWAY) * sin(phase))));
+    const user = transpose(matmul(rotation([1, 0, 0], pitch), rotation([0, 1, 0], yaw)));
+    const turn = matmul(sway, user), axis = [0, pivot[1], 0];
+    const shift = add(apply(sub(sub(pivot, apply(pivot, sway)), axis), user), axis);
+    const place = at => add(apply(at, turn), shift);
     const nod = (axis, angle) => transpose(rotation(axis, rad(NOD) * sin(angle)));
     this.drawSmoke(t, phase);
 
@@ -478,7 +482,7 @@ class Scene {
         shade[i] = smooth(u, u + 0.08, front) + 2 * FILL_HEAD * exp(-sq((front - u - 0.05) / 0.04));
       }
     }
-    this.splat(g.pos, g.paint, turn, sub(pivot, apply(pivot, turn)), GREEN, 1, shade);
+    this.splat(g.pos, g.paint, turn, shift, GREEN, 1, shade);
 
     const bud = this.bud, budFill = (t - 1.3) / 1.5 * 1.2;
     if (budFill > 0) {
@@ -692,6 +696,8 @@ class Painter {
 
 // ---- Döngü ----
 let painter, built, level = 0, seconds = 0, paused = false, last = 0, resizeTimer;
+let yaw = 0, pitch = 0, spin = 0, lastYaw = 0, dragging = false, grabX = 0, grabY = 0;   // sürüklemeyle verilen dönüş (radyan)
+const MAX_PITCH = 0.35, MAX_SPIN = 6;                     // eğim sınırı (radyan), en fazla dönüş hızı (radyan/sn)
 function layout(force) {
   const dpr = window.devicePixelRatio || 1, w = round(innerWidth * dpr), h = round(innerHeight * dpr);   // gerçek piksel: net harf
   const unit = max(160, min(w, h * WIDTH / HEIGHT)), key = [w, h, level].join("/");
@@ -710,11 +716,16 @@ function tune() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - last < 1000 / FPS - 4) return;
+  const fps = dragging || abs(spin) > 0.01 ? 60 : FPS;     // dönerken daha akıcı
+  if (now - last < 1000 / fps - 4) return;
   const dt = min((now - last) / 1000, 0.1);
   last = now;
-  if (paused) return;
-  seconds += dt;
+  if (dragging) spin += 0.3 * (clamp((yaw - lastYaw) / dt, -MAX_SPIN, MAX_SPIN) - spin);   // yumuşatılmış hız
+  else { yaw += spin * dt; spin *= exp(-3 * dt); }         // bırakınca hızı sönerek dönmeye devam eder
+  lastYaw = yaw;
+  const still = !dragging && abs(spin) < 0.01;
+  if (paused && still) return;
+  if (!paused) seconds += dt;
   painter.draw(seconds);
 }
 function start() {
@@ -722,8 +733,22 @@ function start() {
   addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 200); });
   addEventListener("keydown", e => {
     if (e.code === "Space") { e.preventDefault(); paused = !paused; }
-    if (e.code === "KeyR") { seconds = 0; paused = false; }
+    if (e.code === "KeyR") { seconds = yaw = pitch = spin = 0; paused = false; }
   });
+  canvas.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    dragging = true; grabX = e.clientX; grabY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging || !e.isPrimary) return;
+    const k = 1.4 / min(innerWidth, innerHeight * WIDTH / HEIGHT);   // sahne genişliği kadar sürükleme = 80 derece
+    yaw += (e.clientX - grabX) * k;
+    pitch = clamp(pitch + (e.clientY - grabY) * k, -MAX_PITCH, MAX_PITCH);
+    grabX = e.clientX; grabY = e.clientY;
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, e => { if (e.isPrimary) dragging = false; });
+  addEventListener("blur", () => { dragging = false; });
   canvas.addEventListener("webglcontextlost", e => e.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => { initGL(); layout(true); });
   requestAnimationFrame(frame);

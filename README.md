@@ -7,4 +7,4 @@ Orijinal Python kodu: [Halil Çolak](https://halilcolak.vercel.app/kaynak-kodlar
 - `index.html`, `lilyum.js`: web sürümü (JavaScript + WebGL)
 - `python/glowing_lilies.py`: orijinal kod
 
-Klavyede boşluk duraklatır, `R` baştan başlatır. Yavaş cihazda harfler kendiliğinden büyür, akıcılık korunur.
+Ekranı sürükleyince buket döner. Klavyede boşluk duraklatır, `R` baştan başlatır. Yavaş cihazda harfler kendiliğinden büyür, akıcılık korunur.
