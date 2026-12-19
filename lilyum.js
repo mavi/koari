@@ -1,6 +1,5 @@
 "use strict";
 // Işıyan Lilyum: ASCII harflerle canlı çizilen animasyon.
-// Orijinal Python kodu: Halil Çolak, https://halilcolak.vercel.app/kaynak-kodlar/isiyan-lilyum
 // Sürükle: buketi döndür. Boşluk: duraklat, R: baştan başlat.
 
 const WIDTH = 1080, HEIGHT = 1920, FPS = 30;
