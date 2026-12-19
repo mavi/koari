@@ -1,46 +1,19 @@
-# Işıyan Lilyum
+# Glowing Lilies
 
-Tarayıcıda canlı çizilen, ASCII karakterlerden oluşan bir lilyum buketi. Video ya da hazır görsel yok: her kare JavaScript ile hesaplanır, WebGL ile ekrana basılır.
+A lily bouquet drawn live in the browser with ASCII characters. No video or images: every frame is computed in JavaScript and rendered with WebGL.
 
-Hobi amaçlı bir çalışmadır. [Halil Çolak](https://halilcolak.vercel.app/kaynak-kodlar/isiyan-lilyum)'ın Python ve Pygame ile yazdığı özgün animasyonun web uyarlamasıdır.
+A hobby project. It is a web port of the original Python/Pygame animation by [Halil Çolak](https://halilcolak.vercel.app/kaynak-kodlar/isiyan-lilyum).
 
-<img src="onizleme.jpg" alt="Duman içinde ışıyan pembe lilyumların ASCII görüntüsü" width="300">
+<img src="onizleme.jpg" alt="Pink lilies glowing in smoke, drawn with ASCII characters" width="300">
 
-## Özellikler
+## Usage
 
-- **Etkileşimli:** ekranı sürükleyince buket döner, bırakınca yavaşlayarak durur.
-- **Tam ekran:** telefonda ve masaüstünde ekranın tamamını doldurur.
-- **Cihaza uyumlu:** açılışta cihazın hızını ölçer, gerekirse harf yoğunluğunu düşürüp akıcılığı korur.
-- **Bağımlılık yok:** kütüphane ve derleme adımı yoktur, iki dosyadan oluşur.
+Open `index.html` in a browser, or host the folder on any static server such as GitHub Pages. There are no dependencies and no build step.
 
-## Kontroller
+- **Drag** to rotate the bouquet
+- **Space** to pause
+- **R** to restart
 
-| Girdi | İşlev |
-| --- | --- |
-| Sürükleme (fare veya parmak) | Buketi döndürür |
-| Boşluk | Duraklatır, devam ettirir |
-| R | Animasyonu ve açıyı sıfırlar |
+## Credits
 
-## Çalıştırma
-
-`index.html` dosyasını tarayıcıda açmak yeterlidir. Herhangi bir statik sunucuda (örneğin GitHub Pages) olduğu gibi yayınlanabilir.
-
-## Nasıl çalışır
-
-1. Çiçekler, saplar ve lifler üç boyutlu nokta bulutu olarak bir kez üretilir.
-2. Her karede noktalar döndürülür ve ışıkları düştükleri harf hücresinde toplanır.
-3. Duman, hücre başına gürültü fonksiyonlarıyla hesaplanır.
-4. Hücrenin parlaklığına ve türüne göre bir karakter seçilir (`.`, `:`, `+`, `*`, `#` gibi).
-5. WebGL, karakterleri ve etraflarındaki ışımayı ekranın gerçek çözünürlüğünde çizer.
-
-## Dosyalar
-
-| Dosya | İçerik |
-| --- | --- |
-| `index.html` | Sayfa |
-| `lilyum.js` | Animasyonun tamamı (JavaScript ve WebGL) |
-| `python/glowing_lilies.py` | Halil Çolak'ın özgün Python kodu, değiştirilmeden |
-
-## Kullanım ve katkı
-
-Web uyarlamasını dilediğiniz gibi kullanabilir, değiştirebilir ve paylaşabilirsiniz. Özgün tasarım ve Python kodu Halil Çolak'a aittir; kullanırken kaynak göstermeniz rica olunur.
+The original design and Python code (`python/glowing_lilies.py`) belong to Halil Çolak. Feel free to use and modify this web port; please keep the credit.
